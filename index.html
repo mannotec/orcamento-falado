@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orçamento Falado — Mannotec</title>
+<meta name="description" content="Fala o serviço e os valores; sai o orçamento organizado, com total, pronto a enviar.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3b2a5c">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f5f3fa;--card:#fff;--ink:#201a2e;--mut:#6d6484;--acc:#6a3ec9;--acc2:#3b2a5c;--line:#e2dcf0}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:linear-gradient(135deg,var(--acc2),var(--acc));color:#fff;padding:22px 16px}
+header h1{margin:0;font-size:26px}header p{margin:6px 0 0;opacity:.94;max-width:640px}
+main{max-width:880px;margin:0 auto;padding:16px;display:grid;gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+label{font-weight:650;display:block;margin:12px 0 6px}label:first-child{margin-top:0}
+input,textarea,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;font:inherit;background:#fff}
+textarea{min-height:130px;resize:vertical}
+.hint{color:var(--mut);font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+button{border:0;border-radius:10px;padding:13px 18px;font:inherit;font-weight:700;cursor:pointer;background:var(--acc);color:#fff}
+button.sec{background:#ece5fa;color:var(--acc2)}
+button.gravando{background:#c0392b}
+pre{white-space:pre-wrap;background:#f4f0fc;border:1px solid var(--line);border-radius:10px;padding:14px;font:inherit;line-height:1.55}
+.err{color:#a11;font-weight:650}
+footer{color:var(--mut);text-align:center;padding:8px 16px 28px;font-size:14px}
+@media print{header,.no-print{display:none}body{background:#fff}.card{border:0}}
+</style>
+</head>
+<body>
+<header>
+<h1>Orçamento Falado</h1>
+<p>Fala ou escreve os itens com os valores — um por linha — e sai o orçamento organizado, com total, pronto a enviar ao cliente.</p>
+</header>
+<main>
+<section class="card no-print">
+<label for="profissional">O teu nome / negócio</label>
+<input id="profissional" placeholder="Ex.: Mannotec — Wellison Oliveira">
+<label for="cliente">Cliente</label>
+<input id="cliente" placeholder="Ex.: Sr. António, Rua das Flores">
+<label for="itens">Itens do orçamento (um por linha, com valor no fim)</label>
+<textarea id="itens" placeholder="Ex.:&#10;Reparação da torneira da cozinha 45&#10;Substituição do sifão 30&#10;Deslocação 15"></textarea>
+<div class="row" style="margin-top:10px">
+<button class="sec" id="falar">🎙 Ditar por voz</button>
+</div>
+<p class="hint" id="vozHint">Dita um item de cada vez, terminando com o valor: “reparação da torneira, quarenta e cinco euros”. Se o navegador não suportar voz, escreve ou usa o ditado do teclado.</p>
+<label for="iva">IVA</label>
+<select id="iva"><option value="0">Sem IVA / isento</option><option value="23">23% (Portugal continental)</option><option value="21">21% (Espanha)</option><option value="6">6%</option><option value="13">13%</option></select>
+<label for="notas">Notas (prazo, pagamento, garantia)</label>
+<textarea id="notas" style="min-height:70px" placeholder="Ex.: Execução em 3 dias úteis. Pagamento no fim do serviço. Garantia de 1 ano na mão de obra."></textarea>
+</section>
+<div class="row no-print">
+<button id="gerar">Gerar orçamento</button>
+<button class="sec" id="exemplo">Ver com exemplo</button>
+</div>
+<p class="err" id="erro" role="alert"></p>
+<section class="card" id="resultado" hidden>
+<pre id="orcamento"></pre>
+<div class="row no-print">
+<button class="sec" data-copy>Copiar orçamento</button>
+<button class="sec" onclick="window.print()">Imprimir / guardar PDF</button>
+<button class="sec" id="baixar">Descarregar (.md)</button>
+<button class="sec" id="exportar">Exportar dados (JSON)</button>
+<button class="sec" id="importarBtn">Importar dados</button>
+<input type="file" id="importar" accept="application/json" hidden>
+</div>
+<p class="hint">Confere os valores antes de enviar — a ferramenta soma, mas quem conhece o serviço és tu.</p>
+</section>
+</main>
+<footer>Um produto <a href="https://github.com/mannotec">Mannotec</a> · Contacto: nascimentodeoliveirawellison@gmail.com</footer>
+<script>
+const $=id=>document.getElementById(id);
+const CAMPOS=["profissional","cliente","itens","iva","notas"];
+const eur=n=>n.toFixed(2).replace(".",",")+" €";
+function parseItens(txt){
+  return txt.split(/\n+/).map(s=>s.trim()).filter(Boolean).map(linha=>{
+    const m=linha.match(/^(.*?)[\s\-–—:]*(\d+(?:[.,]\d{1,2})?)\s*(?:€|euros?)?$/i);
+    if(m&&m[1].trim())return{desc:m[1].trim().replace(/[-–—:]+$/,"").trim(),valor:parseFloat(m[2].replace(",","."))};
+    return{desc:linha,valor:null};
+  });
+}
+function gerar(){
+  const itens=parseItens($("itens").value);
+  if(!itens.length){$("erro").textContent="Escreve ou dita pelo menos um item com valor.";return;}
+  $("erro").textContent="";
+  const semValor=itens.filter(i=>i.valor==null);
+  const subtotal=itens.reduce((s,i)=>s+(i.valor||0),0);
+  const ivaPct=parseFloat($("iva").value),iva=subtotal*ivaPct/100,total=subtotal+iva;
+  const hoje=new Date().toLocaleDateString("pt-PT");
+  $("orcamento").textContent=
+"ORÇAMENTO\n"+($("profissional").value.trim()||"")+
+($("cliente").value.trim()?"\nPara: "+$("cliente").value.trim():"")+" · "+hoje+"\n\n"+
+itens.map(i=>"• "+i.desc+" — "+(i.valor==null?"(valor por definir)":eur(i.valor))).join("\n")+"\n\n"+
+"Subtotal: "+eur(subtotal)+"\n"+
+(ivaPct?"IVA ("+ivaPct+"%): "+eur(iva)+"\n":"")+
+"TOTAL: "+eur(total)+
+($("notas").value.trim()?"\n\n"+$("notas").value.trim():"")+
+"\n\nObrigado pela confiança."+($("profissional").value.trim()?"\n"+$("profissional").value.trim():"");
+  if(semValor.length)$("erro").textContent="Atenção: "+semValor.length+" item(ns) sem valor reconhecido — termina cada linha com o número.";
+  $("resultado").hidden=false;$("resultado").scrollIntoView({behavior:"smooth"});
+}
+$("gerar").onclick=gerar;
+$("exemplo").onclick=()=>{$("profissional").value="Mannotec — Wellison Oliveira";$("cliente").value="Sr. António";$("itens").value="Reparação da torneira da cozinha 45\nSubstituição do sifão 30\nDeslocação 15";$("iva").value="23";$("notas").value="Execução em 3 dias úteis. Pagamento no fim do serviço.";gerar();};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+if(!SR){$("falar").disabled=true;$("vozHint").textContent="Este navegador não suporta ditado por voz aqui. Escreve os itens ou usa o microfone do teclado do telemóvel.";}
+else{
+  const rec=new SR();rec.lang="pt-PT";rec.interimResults=false;
+  let gravando=false;
+  rec.onresult=e=>{const t=e.results[0][0].transcript.trim();const ta=$("itens");ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+t;};
+  rec.onend=()=>{gravando=false;$("falar").textContent="🎙 Ditar por voz";$("falar").classList.remove("gravando");};
+  rec.onerror=()=>{$("erro").textContent="Não consegui ouvir. Verifica a permissão do microfone e tenta outra vez.";};
+  $("falar").onclick=()=>{if(gravando){rec.stop();return;}gravando=true;$("falar").textContent="⏹ A ouvir… toca para parar";$("falar").classList.add("gravando");rec.start();};
+}
+function baixar(nome,texto,tipo){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nome;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+async function copiar(texto,btn){try{await navigator.clipboard.writeText(texto);const t=btn.textContent;btn.textContent="Copiado ✓";setTimeout(()=>btn.textContent=t,2000);}catch(e){$("erro").textContent="Não consegui copiar automaticamente. Seleciona o texto e copia manualmente.";}}
+document.querySelector("[data-copy]").onclick=e=>copiar($("orcamento").textContent,e.target);
+$("baixar").onclick=()=>baixar("orcamento.md",$("orcamento").textContent,"text/markdown");
+$("exportar").onclick=()=>{const d={};CAMPOS.forEach(k=>d[k]=$(k).value);baixar("orcamento-dados.json",JSON.stringify(d,null,2),"application/json");};
+$("importarBtn").onclick=()=>$("importar").click();
+$("importar").onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());CAMPOS.forEach(k=>{if(d[k]!=null)$(k).value=d[k];});gerar();}catch(_){$("erro").textContent="Ficheiro inválido. Importa um JSON exportado por esta ferramenta.";}};
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+</script>
+</body>
+</atem:invoke>
+</atem:function_calls>
